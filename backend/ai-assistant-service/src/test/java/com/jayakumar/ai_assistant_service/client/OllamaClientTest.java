@@ -54,7 +54,13 @@ class OllamaClientTest {
                         {
                           "model": "qwen3:1.7b",
                           "message": {"role": "assistant", "content": "Hello there"},
-                          "done": true
+                          "done": true,
+                          "total_duration": 1234,
+                          "load_duration": 100,
+                          "prompt_eval_count": 8,
+                          "prompt_eval_duration": 200,
+                          "eval_count": 12,
+                          "eval_duration": 300
                         }
                         """, MediaType.APPLICATION_JSON));
 
@@ -64,6 +70,12 @@ class OllamaClientTest {
         assertEquals("assistant", response.message().role());
         assertEquals("Hello there", response.message().content());
         assertEquals(Boolean.TRUE, response.done());
+        assertEquals(Long.valueOf(1234), response.totalDuration());
+        assertEquals(Long.valueOf(100), response.loadDuration());
+        assertEquals(Integer.valueOf(8), response.promptEvalCount());
+        assertEquals(Long.valueOf(200), response.promptEvalDuration());
+        assertEquals(Integer.valueOf(12), response.evalCount());
+        assertEquals(Long.valueOf(300), response.evalDuration());
         server.verify();
     }
 

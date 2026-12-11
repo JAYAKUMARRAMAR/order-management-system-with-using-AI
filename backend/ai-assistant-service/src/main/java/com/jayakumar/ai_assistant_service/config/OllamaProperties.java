@@ -7,6 +7,7 @@ public class OllamaProperties {
 
     private String baseUrl = "http://localhost:11434";
     private String model = "qwen3:1.7b";
+    private String embeddingModel = "nomic-embed-text";
     private int connectTimeout = 5000;
     private int readTimeout = 240000;
     private int maxPromptLength = 12000;
@@ -27,6 +28,14 @@ public class OllamaProperties {
 
     public void setModel(String model) {
         this.model = model;
+    }
+
+    public String getEmbeddingModel() {
+        return embeddingModel;
+    }
+
+    public void setEmbeddingModel(String embeddingModel) {
+        this.embeddingModel = embeddingModel;
     }
 
     public int getConnectTimeout() {

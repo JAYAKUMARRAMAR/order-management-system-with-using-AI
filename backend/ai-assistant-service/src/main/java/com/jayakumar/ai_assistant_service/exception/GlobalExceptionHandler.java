@@ -20,6 +20,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -33,6 +34,46 @@ public class GlobalExceptionHandler {
                 HttpStatus.METHOD_NOT_ALLOWED,
                 "METHOD_NOT_ALLOWED",
                 "HTTP method is not supported for this endpoint",
+                Map.of());
+    }
+
+    @ExceptionHandler(CustomerIdentityException.class)
+    public ResponseEntity<AiTaskErrorResponse> handleInvalidCustomerIdentity(
+            CustomerIdentityException exception) {
+        return error(
+                HttpStatus.UNAUTHORIZED,
+                "INVALID_CUSTOMER_IDENTITY",
+                "A valid authenticated customer identity is required",
+                Map.of());
+    }
+
+    @ExceptionHandler(DocumentIngestionException.class)
+    public ResponseEntity<AiTaskErrorResponse> handleInvalidDocument(
+            DocumentIngestionException exception) {
+        return error(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_DOCUMENT",
+                exception.getMessage(),
+                Map.of());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<AiTaskErrorResponse> handleUploadTooLarge(
+            MaxUploadSizeExceededException exception) {
+        return error(
+                HttpStatus.CONTENT_TOO_LARGE,
+                "DOCUMENT_TOO_LARGE",
+                "Document exceeds the 1 MiB size limit",
+                Map.of());
+    }
+
+    @ExceptionHandler(QdrantClientException.class)
+    public ResponseEntity<AiTaskErrorResponse> handleQdrantClientException(
+            QdrantClientException exception) {
+        return error(
+                HttpStatus.BAD_GATEWAY,
+                "VECTOR_STORE_ERROR",
+                "The document vector store request failed",
                 Map.of());
     }
 

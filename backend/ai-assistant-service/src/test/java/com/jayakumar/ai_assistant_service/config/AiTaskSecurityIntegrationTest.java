@@ -3,6 +3,7 @@ package com.jayakumar.ai_assistant_service.config;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -49,6 +51,32 @@ class AiTaskSecurityIntegrationTest {
         mockMvc.perform(post("/api/ai/tasks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(TASK_REQUEST))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejectsDocumentIngestionWithoutBearerToken() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "notes.txt",
+                "text/plain",
+                "document text".getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/ai/documents").file(file))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejectsDocumentIngestionTokenWithoutCustomerIdClaim() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "notes.txt",
+                "text/plain",
+                "document text".getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/ai/documents")
+                        .file(file)
+                        .header("Authorization", "Bearer " + createToken(TEST_SECRET)))
                 .andExpect(status().isUnauthorized());
     }
 

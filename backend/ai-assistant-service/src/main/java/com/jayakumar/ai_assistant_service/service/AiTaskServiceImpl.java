@@ -9,7 +9,7 @@ import com.jayakumar.ai_assistant_service.config.OllamaProperties;
 import com.jayakumar.ai_assistant_service.dto.AiTaskRequest;
 import com.jayakumar.ai_assistant_service.dto.AiTaskResponse;
 import com.jayakumar.ai_assistant_service.dto.OllamaChatResponse;
-import com.jayakumar.ai_assistant_service.dto.OllamaMessage;
+import com.jayakumar.ai_assistant_service.dto.RetrievedChunk;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
@@ -29,18 +29,24 @@ public class AiTaskServiceImpl implements AiTaskService {
     private final OllamaClient ollamaClient;
     private final OllamaProperties ollamaProperties;
     private final ObjectMapper objectMapper;
+    private final CustomerIdentityService customerIdentityService;
+    private final RagRetrievalService ragRetrievalService;
 
     public AiTaskServiceImpl(
             Validator validator,
             PromptBuilder promptBuilder,
             OllamaClient ollamaClient,
             OllamaProperties ollamaProperties,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            CustomerIdentityService customerIdentityService,
+            RagRetrievalService ragRetrievalService) {
         this.validator = validator;
         this.promptBuilder = promptBuilder;
         this.ollamaClient = ollamaClient;
         this.ollamaProperties = ollamaProperties;
         this.objectMapper = objectMapper;
+        this.customerIdentityService = customerIdentityService;
+        this.ragRetrievalService = ragRetrievalService;
     }
 
     @Override
@@ -53,8 +59,11 @@ public class AiTaskServiceImpl implements AiTaskService {
             throw new IllegalArgumentException("Unsupported output format");
         }
 
-        List<OllamaMessage> messages = promptBuilder.buildMessages(request);
-        OllamaChatResponse chatResponse = ollamaClient.chat(messages);
+        long customerId = customerIdentityService.getAuthenticatedCustomerId();
+        List<RetrievedChunk> retrievedChunks =
+                ragRetrievalService.retrieve(request.input(), customerId);
+        BuiltAiPrompt prompt = promptBuilder.buildPrompt(request, retrievedChunks);
+        OllamaChatResponse chatResponse = ollamaClient.chat(prompt.messages());
         if (chatResponse == null
                 || chatResponse.message() == null
                 || !StringUtils.hasText(chatResponse.message().content())) {
@@ -64,6 +73,8 @@ public class AiTaskServiceImpl implements AiTaskService {
         String result = chatResponse.message().content();
         if ("json".equals(request.outputFormat())) {
             validateJson(result);
+        } else if (!prompt.sources().isEmpty()) {
+            result = appendSources(result, prompt.sources());
         }
 
         return new AiTaskResponse(
@@ -87,5 +98,29 @@ public class AiTaskServiceImpl implements AiTaskService {
                     "Ollama returned invalid JSON for the requested output format",
                     exception);
         }
+    }
+
+    private static String appendSources(String result, List<RetrievedChunk> sources) {
+        StringBuilder citations = new StringBuilder(result.stripTrailing())
+                .append("\n\nSources:\n");
+        for (RetrievedChunk source : sources) {
+            citations.append("- ")
+                    .append(source.citationId())
+                    .append(' ')
+                    .append(safeFileName(source.fileName()))
+                    .append(" (chunk ")
+                    .append(source.chunkIndex() + 1)
+                    .append(")\n");
+        }
+        return citations.toString().stripTrailing();
+    }
+
+    private static String safeFileName(String fileName) {
+        String safeName = fileName.replaceAll("[\\p{Cntrl}\\[\\]]", "_");
+        int codePointCount = safeName.codePointCount(0, safeName.length());
+        if (codePointCount > 160) {
+            safeName = safeName.substring(0, safeName.offsetByCodePoints(0, 160));
+        }
+        return safeName;
     }
 }

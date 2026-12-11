@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +20,7 @@ import com.jayakumar.ai_assistant_service.dto.AiTaskRequest;
 import com.jayakumar.ai_assistant_service.dto.AiTaskResponse;
 import com.jayakumar.ai_assistant_service.dto.OllamaChatResponse;
 import com.jayakumar.ai_assistant_service.dto.OllamaMessage;
+import com.jayakumar.ai_assistant_service.dto.RetrievedChunk;
 import com.jayakumar.ai_assistant_service.exception.OllamaClientException;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
@@ -39,6 +43,12 @@ class AiTaskServiceImplTest {
     @Mock
     private OllamaClient ollamaClient;
 
+    @Mock
+    private CustomerIdentityService customerIdentityService;
+
+    @Mock
+    private RagRetrievalService ragRetrievalService;
+
     private ValidatorFactory validatorFactory;
     private OllamaProperties properties;
     private AiTaskServiceImpl aiTaskService;
@@ -52,12 +62,16 @@ class AiTaskServiceImplTest {
         properties.setMaxPromptLength(12000);
         PromptBuilder promptBuilder = new PromptBuilder(properties);
         ObjectMapper objectMapper = JsonMapper.builder().build();
+        lenient().when(customerIdentityService.getAuthenticatedCustomerId()).thenReturn(42L);
+        lenient().when(ragRetrievalService.retrieve(anyString(), anyLong())).thenReturn(List.of());
         aiTaskService = new AiTaskServiceImpl(
                 validator,
                 promptBuilder,
                 ollamaClient,
                 properties,
-                objectMapper);
+                objectMapper,
+                customerIdentityService,
+                ragRetrievalService);
     }
 
     @AfterEach
@@ -171,6 +185,48 @@ class AiTaskServiceImplTest {
             assertTrue(messages.get(1).content().contains("Source material"));
             return true;
         }));
+    }
+
+    @Test
+    void retrievesCustomerScopedContextAndReturnsDeterministicSourceCitation() {
+        when(ragRetrievalService.retrieve("Source material", 42L)).thenReturn(List.of(
+                new RetrievedChunk(
+                        "[S1]",
+                        "document-1",
+                        "guide.txt",
+                        0,
+                        "Relevant evidence",
+                        0.91)));
+        when(ollamaClient.chat(anyList())).thenReturn(response("Answer [S1]"));
+
+        AiTaskResponse result = aiTaskService.executeTask(request("markdown"));
+
+        assertEquals(
+                "Answer [S1]\n\nSources:\n- [S1] guide.txt (chunk 1)",
+                result.result());
+        verify(customerIdentityService).getAuthenticatedCustomerId();
+        verify(ragRetrievalService).retrieve("Source material", 42L);
+        verify(ollamaClient).chat(argThat(messages ->
+                messages.get(1).content().contains("Relevant evidence")
+                        && messages.get(1).content().contains("[S1]")));
+    }
+
+    @Test
+    void keepsJsonOutputValidWithoutAppendingNonJsonCitations() {
+        when(ragRetrievalService.retrieve("Source material", 42L)).thenReturn(List.of(
+                new RetrievedChunk(
+                        "[S1]",
+                        "document-1",
+                        "guide.txt",
+                        0,
+                        "Relevant evidence",
+                        0.91)));
+        String json = "{\"answer\":\"Found in [S1]\"}";
+        when(ollamaClient.chat(anyList())).thenReturn(response(json));
+
+        AiTaskResponse result = aiTaskService.executeTask(request("json"));
+
+        assertEquals(json, result.result());
     }
 
     private static AiTaskRequest request(String outputFormat) {

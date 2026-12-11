@@ -1,0 +1,25 @@
+name: oms-qdrant-local
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:6333:6333"
+
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+    mem_limit: 512m
+    cpus: 1.0
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  qdrant_data:
+    name: oms-qdrant-local-data
